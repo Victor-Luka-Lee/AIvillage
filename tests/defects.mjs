@@ -1,5 +1,5 @@
 // 시험이 정말 결함을 잡는지 본다: 전시 파일의 사본에 결함을 하나씩 넣고, 맡은 시험이 실패하는지 확인한다.
-// 사용: node tests/defects.mjs [이름 일부]
+// 사용: node tests/defects.mjs [시작 번호] [끝 번호]  (전체가 길면 나누어 순서대로 돌린다)
 import { spawnSync } from 'node:child_process';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -30,7 +30,7 @@ const DEFECTS = [
   ['움직임 줄이기를 무시함', 'village.css', '@media (prefers-reduced-motion: reduce)', '@media (prefers-reduced-motion: none)', '움직임 줄이기에서는'],
   ['끝없는 움직임', 'village.css', '.house { transition', '@keyframes sway { to { transform: translateY(2px); } }\n.house { animation: sway 2s infinite alternate; transition', '가만히 두면'],
   ['조작이 0.4초 막힘', 'village.js', 'function setLight(place, on) {', 'function setLight(place, on) {\n      for (const end = performance.now() + 100; performance.now() < end;);', 'CPU를 4배'],
-  ['JS가 꺼지면 이야기가 숨음', 'village.css', '.js .about { display: none; }', '.about { display: none; }', 'JS가 꺼져'],
+  ['JS가 꺼지면 이야기가 숨음', 'village.css', '.js .about { display: none; }', '.about { display: none !important; }', 'JS가 꺼져'],
   ['보안 정책이 빠짐', 'index.html', /<meta http-equiv="Content-Security-Policy"[^>]*>/, '', '보안 정책이'],
   ['바깥 그림을 부름', 'index.html', '</main>', '<img src="http://127.0.0.1:9/x.png" alt=""></main>', '한 바퀴 다 써도'],
   ['저장소에 상태를 남김', 'village.js', 'root.dataset.time = time;', "root.dataset.time = time; localStorage.setItem('t', time);", '한 바퀴 다 써도'],
@@ -40,10 +40,10 @@ const DEFECTS = [
   ['용량 초과', 'village.css', '* { box-sizing', `/*${'x'.repeat(200000)}*/\n* { box-sizing`, '300KB'],
 ];
 
-const only = process.argv[2] ?? '';
+const [first = 1, last = DEFECTS.length] = process.argv.slice(2).map(Number);
 const site = path.join(ROOT, '.tmp', 'defect');
 let missed = 0, ran = 0;
-for (const [name, file, from, to, watcher] of DEFECTS.filter((d) => d[0].includes(only))) {
+for (const [name, file, from, to, watcher] of DEFECTS.slice(first - 1, last)) {
   await rm(site, { recursive: true, force: true });
   await mkdir(site, { recursive: true });
   for (const f of SITE_FILES) await cp(path.join(ROOT, f), path.join(site, f));
@@ -51,7 +51,7 @@ for (const [name, file, from, to, watcher] of DEFECTS.filter((d) => d[0].include
   const after = before.replace(from, () => to);
   if (after === before) { console.log(`?? 넣지 못함: ${name}`); missed++; continue; }
   await writeFile(path.join(site, file), after);
-  const r = spawnSync(process.execPath, ['--test', '--test-reporter=tap', `--test-name-pattern=${watcher}`, 'tests/village.test.mjs'], { cwd: ROOT, env: { ...process.env, SITE_DIR: site }, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['--test', '--test-timeout=150000', '--test-reporter=tap', `--test-name-pattern=${watcher}`, 'tests/village.test.mjs'], { cwd: ROOT, env: { ...process.env, SITE_DIR: site }, encoding: 'utf8' });
   const failed = [...r.stdout.matchAll(/^\s*not ok \d+ - (.*)$/gm)].map((m) => m[1]).find((n) => new RegExp(watcher).test(n));
   const why = r.stdout.match(/^\s*error: (?:\|-\n\s*)?(.*)$/m)?.[1] ?? '';
   ran++;

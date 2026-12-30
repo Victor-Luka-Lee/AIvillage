@@ -53,7 +53,10 @@ export async function launch() {
       msg.error ? fail(new Error(`${method}: ${msg.error.message}`)) : ok(msg.result);
     } else sessions.get(msg.sessionId)?.(msg.method, msg.params);
   };
+  let lost = false; // 연결이 끊기면 기다리던 명령을 모두 실패로 끝낸다
+  ws.onclose = () => { lost = true; for (const { fail, method } of waiting.values()) fail(new Error(`${method}: Chrome과 연결이 끊김`)); waiting.clear(); };
   const send = (method, params = {}, sessionId) => new Promise((ok, fail) => {
+    if (lost) { fail(new Error(`${method}: Chrome과 연결이 끊김`)); return; }
     const id = ++seq;
     waiting.set(id, { ok, fail, method });
     ws.send(JSON.stringify({ id, method, params, sessionId }));

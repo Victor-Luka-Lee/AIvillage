@@ -29,7 +29,7 @@
 Node.js와 Chrome이 필요합니다. Chrome 위치가 다르면 환경 변수 `CHROME`에 적습니다.
 
 ```
-node --test --test-concurrency=1 tests/village.test.mjs   # 전체 시험
+node --test tests/village.test.mjs                        # 전체 시험
 node tests/defects.mjs                                    # 일부러 결함을 넣어 시험이 잡는지 확인
 node tests/shots.mjs                                      # evidence/ 화면 사진 다시 찍기
 ```
