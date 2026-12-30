@@ -79,7 +79,7 @@ const DEFECTS = [
   ['움직임 줄이기에서도 걸음', 'stroll.js', '!calm.matches && ', '', '지도: 자리에 선 채', 'stroll'],
   ['고정된 대화가 다른 사람의 것', 'stroll.js', 'said.get(STILL[root.dataset.time])', 'said.get(STILL.night)', '지도: 자리에 선 채', 'stroll'],
   ['멈춘 이유가 보이지 않음', 'village.css', '.js #stroll-still { display: block; }', '', '이유를 글로', 'stroll'],
-  ['사라진 단추의 포커스를 잃음', 'stroll.js', "find('#stroll-still').focus({ preventScroll: true });", '', '이유를 글로', 'stroll'],
+  ['사라진 단추의 포커스를 잃음', 'stroll.js', "if (calm.matches && !toggle.checkVisibility()) reason.focus", "if (false) reason.focus", '단추 대신', 'stroll'],
   ['산책이 낮·밤을 바꿈', 'stroll.js', '    walk.step(ms);', "    walk.step(ms);\n    if (walk.talk) root.dataset.time = 'night';", '산책 말고는', 'stroll'],
   ['말풍선이 포커스를 가져감', 'stroll.js', 'bubble.hidden = false;', 'bubble.hidden = false; bubble.tabIndex = -1; bubble.focus();', '산책 말고는', 'stroll'],
   ['캐릭터가 누르기를 막음', 'village.css', 'overflow: hidden; pointer-events: none;', 'overflow: hidden;', '지도: 캐릭터는 누를 수', 'stroll'],
@@ -100,6 +100,19 @@ const DEFECTS = [
   ['말풍선이 말하는 사람을 가림', 'walk.js', 'tip.y - gap - height', 'tip.y - height + 14', '가리지 않는다: 1280px$', 'stroll'],
   ['캐릭터 이름표가 흐림', 'village.css', 'white-space: nowrap; font: 700 .6875rem/1.35 var(--sans); color: var(--ink);', 'white-space: nowrap; font: 700 .6875rem/1.35 var(--sans); color: var(--edge);', '글자가 뚜렷하다 .밤.', 'stroll'],
   ['새로 고칠 때마다 산책이 다름', 'stroll.js', 'seed: 8', 'seed: Math.random() * 1e9', '산책 스크립트도', 'stroll'],
+  // 별도 세션 검토가 시험을 통과시킨 결함 열 개와, 검토로 고친 두 가지
+  ['뒤로 걸음', 'stroll.js', 'scaleX(${p.face})', 'scaleX(${-p.face})', '지도: 낮이 되면 걷고', 'stroll'],
+  ['두 다리가 같은 쪽으로 흔들림', 'stroll.js', 'rotate(${(swing * 24).toFixed(1)}deg)', 'rotate(${(swing * -24).toFixed(1)}deg)', '지도: 낮이 되면 걷고', 'stroll'],
+  ['앞사람이 뒷사람 뒤에 그려짐', 'stroll.js', 'q.y < p.y || (q.y === p.y && q.id < p.id)', 'q.y > p.y || (q.y === p.y && q.id < p.id)', '지도: 낮이 되면 걷고', 'stroll'],
+  ['폭을 바꾸면 말풍선이 옛 자리에 남음', 'stroll.js', "for (const bubble of bubbles) bubble.dataset.key = '';", '', '말하는 중에 멈추고', 'stroll'],
+  ['멈춘 채 폭을 바꾸면 캐릭터가 옛 자리에 남음', 'stroll.js', 'measure(); draw(0); }).observe(layer)', 'measure(); if (frame) draw(0); }).observe(layer)', '말하는 중에 멈추고', 'stroll'],
+  ['산책 공간에서 루멘 스튜디오가 사라짐', 'village.css', '.strip .lumen { transform: translate(937px, 470px) scale(.37); }', '.strip .lumen { transform: translate(1400px, 470px) scale(.37); }', '집 네 곳이 보이고', 'stroll'],
+  ['불을 꺼도 산책 공간의 집은 켜져 있음', 'village.css', '.stage:has([data-place="record"][data-lit="off"]) .strip .record', '.stage:has([data-place="record"][data-lit="none"]) .strip .record', '집 네 곳이 보이고', 'stroll'],
+  ['걷는 속도가 1.7배', 'walk.js', 'record: 40, radio: 46, lumen: 37, observatory: 42', 'record: 70, radio: 74, lumen: 68, observatory: 72', '오래 돌려도', 'walk'],
+  ['상세를 열면 같은 id가 둘', 'village.js', "for (const part of art.querySelectorAll('[id]')) part.removeAttribute('id');", '', '같은 id가', 'stroll'],
+  ['광장에 마우스를 올려도 등불은 떠오르지 않음', 'village.css', '.stage:has([data-place="plaza"] .open:is(:hover, :focus-visible)) .fore { --lift: -5px; }', '', '겹쳐 그린 등불도', 'stroll'],
+  ['낮은 화면에서 첫 카드가 밀려남', 'village.css', '@media (max-height: 32em) and (min-width: 23em)', '@media (max-height: 1em) and (min-width: 23em)', '첫 화면에 첫 카드', 'stroll'],
+  ['움직임 줄이기를 끄면 포커스를 잃음', 'stroll.js', "if (!calm.matches && !reason.checkVisibility()) toggle.focus", "if (false) toggle.focus", '단추 대신', 'stroll'],
 ];
 
 const [first = 1, last = DEFECTS.length] = process.argv.slice(2).map(Number);

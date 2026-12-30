@@ -23,7 +23,7 @@ const read = () => {
   return {
     people: Object.fromEntries([...document.querySelectorAll('.walker')].map((el) => {
       const r = el.getBoundingClientRect();
-      return [el.dataset.who, { x: r.x + r.width / 2 - box.x, y: r.bottom - box.y, width: r.width, height: r.height, name: el.querySelector('.nick').textContent, pose: [...el.querySelectorAll('*')].map((n) => getComputedStyle(n).transform).join('|') }];
+      return [el.dataset.who, { x: r.x + r.width / 2 - box.x, y: r.bottom - box.y, width: r.width, height: r.height, name: el.querySelector('.nick').textContent, depth: Number(getComputedStyle(el).zIndex), face: new DOMMatrix(getComputedStyle(el.querySelector('.turn')).transform).a, legs: ['.front', '.back'].map((s) => new DOMMatrix(getComputedStyle(el.querySelector(s)).transform).b), pose: [...el.querySelectorAll('*')].map((n) => getComputedStyle(n).transform).join('|') }];
     })),
     bubbles: [...document.querySelectorAll('.bubble')].filter((b) => b.checkVisibility()).map((b) => { const r = b.getBoundingClientRect(); return { text: b.querySelector('.said').textContent, who: b.dataset.who, x: r.x - box.x, y: r.y - box.y }; }),
   };

@@ -22,6 +22,7 @@ const SHOTS = [
   { name: 'mobile-night-390', ...phone, time: 'night', until: 'window.__walk.talk', more: 600 },
   { name: 'tablet-night-800', width: 800, height: 900, time: 'night', until: 'window.__walk.talk', more: 600 },
   { name: 'zoom200-1280', width: 640, height: 430, scale: 2, time: 'day', until: 'window.__walk.talk', more: 600, center: true },
+  { name: 'landscape-day-844', width: 844, height: 390, time: 'day', until: 'window.__walk.talk', more: 600 },
   { name: 'reduced-night-1280', ...desk, ...calm, time: 'night' },
   { name: 'reduced-day-1280', ...desk, ...calm, time: 'day' },
   { name: 'reduced-day-390', ...phone, ...calm, time: 'day' },

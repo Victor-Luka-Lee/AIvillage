@@ -126,8 +126,10 @@ document.addEventListener('DOMContentLoaded', () => {
     toggle.textContent = paused ? '산책 다시 시작' : '산책 멈추기';
     settle();
   });
-  // 움직임 줄이기를 켜면 단추가 사라진다. 그 단추에 있던 포커스는 이유를 적은 글로 넘긴다
-  toggle.addEventListener('blur', () => { if (calm.matches && !toggle.checkVisibility()) find('#stroll-still').focus({ preventScroll: true }); });
+  // 움직임 줄이기를 켜면 단추가 사라지고 이유를 적은 글이 나온다. 사라지는 쪽의 포커스를 나오는 쪽으로 넘긴다
+  const reason = find('#stroll-still');
+  toggle.addEventListener('blur', () => { if (calm.matches && !toggle.checkVisibility()) reason.focus({ preventScroll: true }); });
+  reason.addEventListener('blur', () => { if (!calm.matches && !reason.checkVisibility()) toggle.focus({ preventScroll: true }); });
   document.addEventListener('visibilitychange', settle);
   new MutationObserver(settle).observe(dialog, { attributeFilter: ['open'] });
   new MutationObserver(() => {

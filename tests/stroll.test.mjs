@@ -44,16 +44,23 @@ describe('산책', LIGHT, () => {
     test(`${view}: 낮이 되면 걷고, 다리가 움직이고, 한 걸음도 튀지 않는다`, () => walk(screen, async (page) => {
       await day(page);
       const first = await stroll(page);
-      let before = first, farthest = 0;
-      const walkers = new Set();
+      let before = first, farthest = 0, turns = 0, strides = 0, passes = 0;
+      const walkers = new Set(), last = {};
       for (const now of await film(page, 100, 200)) {
         for (const id of HOUSES) {
           const d = Math.hypot(now.people[id].x - before.people[id].x, now.people[id].y - before.people[id].y);
           farthest = Math.max(farthest, d);
           if (d > 2) { walkers.add(id); assert.notEqual(now.people[id].pose, before.people[id].pose, '걸으면 다리가 움직인다'); }
+          // 앞뒤로 계속 같은 쪽으로 걸었으면 그 사이에는 그쪽을 본다. 도착해 돌아서는 순간은 뺀다 (그림은 오른쪽을 보게 그렸다)
+          const p = now.people[id], dx = p.x - before.people[id].x, way = Math.abs(dx) > 2 ? Math.sign(dx) : 0;
+          if (way && way === last[id]) { turns++; assert.equal(Math.sign(before.people[id].face), way, `${id}: 뒤로 걷는다`); }
+          last[id] = way;
+          if (Math.abs(p.legs[0]) > 0.05) { strides++; assert.ok(p.legs[0] * p.legs[1] < 0, `${id}: 두 다리가 서로 반대로 나간다`); }
+          for (const q of Object.values(now.people)) if (p.y - q.y > 0.5) { passes++; assert.ok(p.depth > q.depth, `${id}: 앞에 있는 사람이 위에 그려진다`); }
         }
         before = now;
       }
+      assert.ok(turns > 20 && strides > 20 && passes > 100, `견준 순간 ${turns}, ${strides}, ${passes}`);
       assert.ok(walkers.size >= 3, `걸은 사람 ${[...walkers]}`);
       assert.ok(farthest < 14, `0.2초에 ${farthest.toFixed(1)}px`);
     }));
@@ -220,6 +227,71 @@ describe('산책', LIGHT, () => {
     assert.equal(await page.eval('JSON.stringify(window.__walk)'), before);
     assert.ok(await waiting(page) > 0);
   }));
+  test('말하는 중에 멈추고 폭을 바꿔도 캐릭터와 말풍선이 새 자리로 옮겨 가고, 돌아오면 그대로다', () => walk({}, async (page) => {
+    await day(page);
+    for (let i = 0; i < 400 && !(await page.eval('window.__walk.talk')); i++) await tick(page, 100);
+    await tick(page, 300);
+    await page.click(TOGGLE);
+    const held = await stroll(page), model = await page.eval('window.__walk.people.map((p) => [p.id, p.x, p.y])');
+    assert.equal(held.bubbles.length, 1);
+    for (const [width, height] of [[390, 844], [800, 900], [667, 375]]) {
+      await page.resize(width, height);
+      await page.settle(); await page.settle();
+      const { people } = await stroll(page), [a, b] = [model[0], model.find((m) => Math.abs(m[1] - model[0][1]) > 30)];
+      const scale = (people[a[0]].x - people[b[0]].x) / (a[1] - b[1]);
+      assert.ok(scale > 0.2 && scale < 0.7, `${width}px: 비율 ${scale}`);
+      for (const [id, x, y] of model) assert.ok(Math.hypot(people[id].x - people[a[0]].x - (x - a[1]) * scale, people[id].y - people[a[0]].y - (y - a[2]) * scale) < 3 && people[id].y > 0, `${width}px: ${id}이(가) 옛 자리에 남음`);
+      const { faults, checked } = await page.eval(bubbleFaults, true);
+      assert.deepEqual([faults, checked], [[], 1], `${width}px`);
+    }
+    await page.resize(1280, 800);
+    await page.settle(); await page.settle();
+    assert.deepEqual(await stroll(page), held);
+  }));
+  test('좁은 화면의 산책 공간에도 집 네 곳이 보이고, 그 집의 불을 끄면 함께 꺼진다', async () => {
+    for (const [width, height] of [[390, 844], [844, 390], [800, 900]]) await walk({ width, height }, async (page) => {
+      const crop = async (id) => { // 산책 공간에서 그 집이 있는 네모. 캐릭터는 빼고 본다
+        const box = await page.eval((who) => { const r = document.querySelector(`.strip .${who}`).getBoundingClientRect(), b = document.querySelector('.stroll').getBoundingClientRect(); return [r.left - b.left, r.top - b.top, r.right - b.left, r.bottom - b.top, b.width, b.height]; }, id);
+        const shot = await page.pixels('.stroll'), k = shot.width / box[4], [l, t, r, b] = [Math.max(0, box[0]), Math.max(0, box[1]), Math.min(box[4], box[2]), Math.min(box[5], box[3])].map((v) => Math.round(v * k)), out = [];
+        for (let y = t; y < b; y++) for (let x = l; x < r; x++) out.push(...shot.data.subarray((y * shot.width + x) * shot.step, (y * shot.width + x) * shot.step + 3));
+        return { data: out, step: 3, width: Math.max(0, r - l), height: Math.max(0, b - t) };
+      };
+      await page.eval(() => { const s = new CSSStyleSheet(); s.replaceSync('.walker, .bubble { visibility: hidden; } .strip .gone { visibility: hidden; }'); document.adoptedStyleSheets = [s]; });
+      for (const id of HOUSES) {
+        await page.eval('scrollTo(0, 0)');
+        const on = await crop(id);
+        assert.ok(on.width > 40 && on.height > 30, `${width}px ${id}: 산책 공간에 ${on.width}×${on.height}px만 보임`);
+        await page.click(at(id, '.light'));
+        await page.eval('scrollTo(0, 0)');
+        await page.settle();
+        const off = await crop(id);
+        assert.ok(difference(on, off) > 0.01, `${width}px ${id}: 불을 꺼도 그대로다 ${difference(on, off)}`);
+        await page.eval((who) => document.querySelector(`.strip .${who}`).classList.add('gone'), id);
+        assert.ok(difference(on, await crop(id)) > 0.2, `${width}px ${id}: 집이 그려지지 않음`);
+      }
+    });
+  });
+  test('상세를 열어도 같은 id가 둘 생기지 않는다', () => walk({}, async (page) => {
+    for (const id of IDS) {
+      await page.click(at(id, '.open')); await opened(page);
+      assert.deepEqual(await page.eval(() => { const ids = [...document.querySelectorAll('[id]')].map((el) => el.id); return ids.filter((x, i) => ids.indexOf(x) !== i); }), []);
+      await page.press('Escape'); await closed(page);
+    }
+  }));
+  test('광장에 마우스를 올리면 겹쳐 그린 등불도 다른 집처럼 5px 떠오른다', () => walk({}, async (page) => {
+    const column = async () => { // 등불 머리의 가운데를 위아래로 지르는 한 줄
+      const shot = await page.pixels(at('plaza', '.art')), k = shot.width / 440, x = Math.round(212 * k), out = [];
+      for (let y = Math.round(60 * k); y < Math.round(150 * k); y++) out.push(shot.data[(y * shot.width + x) * shot.step]);
+      return out;
+    };
+    const apart = (a, b, by) => a.slice(by).reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0) / (a.length - by);
+    const rest = await column();
+    const [x, y] = await page.eval((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, at('plaza', '.pin'));
+    await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    await page.settle();
+    const lifted = await column();
+    assert.ok(apart(rest, lifted, 5) < apart(rest, lifted, 0) * 0.8, `5px 옮겨 견준 차이 ${apart(rest, lifted, 5)}, 그대로 견준 차이 ${apart(rest, lifted, 0)}`);
+  }));
   test('광장 뒤로 걸으면 등불 기둥 뒤로, 앞으로 걸으면 이젤 앞으로 지나간다', () => walk({}, async (page) => {
     await page.eval("document.querySelector('[data-set-time=\"day\"]').click()");
     await page.settle();
@@ -260,11 +332,13 @@ describe('산책', LIGHT, () => {
     }
   }));
   test('좁은 화면의 첫 화면에 첫 카드가 보인다', async () => {
-    for (const [width, height, least] of [[390, 844, 120], [375, 667, 60], [320, 640, 40], [320, 568, 24]]) {
+    for (const [width, height, least] of [[390, 844, 120], [375, 667, 60], [320, 640, 40], [320, 568, 24], // 아래는 눕힌 휴대전화와 200% 확대처럼 낮은 화면
+      [667, 375, 60], [844, 390, 60], [640, 400, 60], [400, 450, 60]]) {
       await walk({ width, height }, async (page) => {
-        const top = await page.eval((s) => document.querySelector(s).getBoundingClientRect().top, '.place');
-        assert.ok(height - top >= least, `${width}×${height}: 첫 카드가 ${(height - top).toFixed()}px 보임`);
-        assert.ok(await page.eval("document.querySelector('.stroll').getBoundingClientRect().bottom") <= top, '산책 공간은 카드 위에 있다');
+        const [card, space] = await page.eval(() => ['.place', '.stroll'].map((s) => { const { left, top, right, bottom } = document.querySelector(s).getBoundingClientRect(); return { left, top, right, bottom }; }));
+        assert.ok(height - card.top >= least, `${width}×${height}: 첫 카드가 ${(height - card.top).toFixed()}px 보임`);
+        if (height > 512) assert.ok(space.bottom <= card.top, '산책 공간은 카드 위에 있다');
+        else assert.ok(space.right <= card.left && space.top === card.top && space.right - space.left > 150, '낮은 화면에서는 산책 공간과 첫 카드가 나란하다');
       });
     }
   });
@@ -332,6 +406,7 @@ describe('움직임 줄이기', LIGHT, () => {
     await page.media({ 'prefers-reduced-motion': 'no-preference' });
     await page.until('window.__tick(0) > 0', '다시 걷기 시작');
     assert.deepEqual(await shown(), [true, false]);
+    assert.ok(await page.eval((s) => document.activeElement === document.querySelector(s), TOGGLE), '이유 글에 있던 포커스를 단추로 돌려준다');
     await tick(page, 50);
     assert.deepEqual(moved(still, await stroll(page)), [], '서 있던 자리에서 걷기 시작한다');
     await tick(page, 40000);
@@ -466,7 +541,7 @@ function bubbleFaults(still) {
   });
   return { faults: faults.slice(0, 12), count: faults.length, checked, covered };
 }
-const PLACES_TO_LOOK = [[320, 640], [390, 844], [800, 900], [899, 700], [900, 700], [1280, 800], [1920, 1080]].map(([width, height]) => ({ name: `${width}px`, width, height }))
+const PLACES_TO_LOOK = [[320, 640], [390, 844], [667, 375], [844, 390], [800, 900], [899, 700], [900, 700], [1280, 800], [1920, 1080]].map(([width, height]) => ({ name: height < 400 ? `${width}×${height}px` : `${width}px`, width, height }))
   .concat([[320, 700], [390, 844], [800, 900], [1280, 800], [1920, 1080]].map(([w, h]) => ({ name: `${w}px를 200% 확대`, width: w / 2, height: h / 2, scale: 2 })));
 describe('말풍선 자리', LIGHT, () => {
   for (const { name, ...screen } of PLACES_TO_LOOK) {

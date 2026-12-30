@@ -164,15 +164,29 @@ h1 .mark { white-space: nowrap; }
 
 /* ── 산책 ── */
 /* 위치는 stroll.js가 transform으로만 옮긴다. --unit은 지도 좌표 한 칸의 픽셀, --left와 --top은 보이는 곳의 왼쪽 위다. */
-.stroll { order: -1; position: relative; grid-column: 1 / -1; height: clamp(12.5rem, 34svh, 16.5rem); overflow: hidden; pointer-events: none; border: 1.5px solid var(--edge); border-radius: 14px; background: var(--scene); }
+.stroll { container-type: size; order: -1; position: relative; grid-column: 1 / -1; height: clamp(12.5rem, 34svh, 16.5rem); overflow: hidden; pointer-events: none; border: 1.5px solid var(--edge); border-radius: 14px; background: var(--scene); }
 @media (max-width: 16em) { .stroll { height: 19rem; } }
+/* 눕힌 휴대전화나 크게 확대한 화면처럼 낮으면 산책 공간과 첫 카드를 나란히 놓아, 첫 카드가 첫 화면에 보이게 한다 */
+@media (max-height: 32em) and (min-width: 23em) {
+  .js .stage { grid-template-columns: 1fr 1fr; }
+  .js .stroll, .js .place[data-place="plaza"] { grid-column: auto; }
+  .js .stroll { height: 12.5rem; }
+  .js .place > .art { max-height: 8.25rem; }
+}
 html:not(.js) .stroll { display: none; }
 .strip { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.strip .record { transform: translate(494px, 252px) scale(.3); }
-.strip .observatory { transform: translate(974px, 248px) scale(.3); }
-.strip .radio { transform: translate(488px, 508px) scale(.27); }
-.strip .lumen { transform: translate(993px, 508px) scale(.27); }
-@media (min-width: 40em) { /* 넓으면 길 끝이 보이므로 집을 그 자리에 크게 놓는다 */
+.strip .record { transform: translate(508px, 262px) scale(.4); }
+.strip .observatory { transform: translate(916px, 258px) scale(.4); }
+.strip .radio { transform: translate(500px, 470px) scale(.37); }
+.strip .lumen { transform: translate(937px, 470px) scale(.37); }
+/* 넓적하면 길 끝이 보이므로 집을 그 자리에 크게 놓는다 */
+@container (min-aspect-ratio: 19/10) {
+  .strip .record { transform: translate(346px, 226px) scale(.44); }
+  .strip .observatory { transform: translate(1066px, 216px) scale(.42); }
+  .strip .radio { transform: translate(356px, 470px) scale(.42); }
+  .strip .lumen { transform: translate(1056px, 470px) scale(.42); }
+}
+@container (min-aspect-ratio: 23/10) {
   .strip .record { transform: translate(268px, 178px) scale(.6); }
   .strip .observatory { transform: translate(1076px, 172px) scale(.6); }
   .strip .radio { transform: translate(306px, 432px) scale(.55); }
@@ -217,7 +231,7 @@ html:not(.js) .stroll { display: none; }
     position: relative; display: block; padding: 0; aspect-ratio: 16 / 9;
     width: min(100%, max(56rem, (100vh - 7.5rem) * 1.78)); background: var(--scene);
   }
-  .js .stroll { position: absolute; inset: 0; height: auto; overflow: visible; border: 0; background: none; }
+  .js .stroll { container-type: normal; position: absolute; inset: 0; height: auto; overflow: visible; border: 0; background: none; }
   .js .strip { display: none; }
   .js .stage .upper { visibility: hidden; } /* 광장의 등불과 이젤은 .fore가 겹쳐 그린다. 그래야 뒤로 걷는 사람이 가려진다 */
   .js .ground { display: block; position: absolute; inset: 0; height: 100%; }

@@ -77,7 +77,7 @@ describe('오래 돌려도 지켜지는 것 (씨앗 24개 × 가상 40분, 낮·
           w.people.forEach((p, i) => {
             const q = before[i];
             check(still(p) && !(q.mode === 'walk' || q.mode === 'home') ? q.x === p.x && q.y === p.y : offRoad(p) <= 8, () => `${p.id}이(가) 길 밖 (${p.x}, ${p.y})`);
-            check(gap(p, q) <= 0.09 * ms + 0.01, () => `${p.id}이(가) 순간 이동 ${gap(p, q).toFixed(1)}`);
+            check(gap(p, q) <= 0.063 * ms + 0.01, () => `${p.id}이(가) 뛰거나 순간 이동 ${gap(p, q).toFixed(1)}`);
             if (q.path !== p.path) check(q.path === 'plaza' || p.path === 'plaza', () => `광장을 거치지 않고 ${q.path} → ${p.path}`);
             if (still(p) || p.spot !== q.spot) left[p.id] = clock;
             check(clock - left[p.id] < 35000, () => `${p.id}이(가) ${p.spot}에 이르지 못하고 헤맴`);
