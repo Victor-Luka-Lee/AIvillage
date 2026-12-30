@@ -6,17 +6,17 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { launch } from './chrome.mjs';
+import { difference, launch } from './chrome.mjs';
 import { ROOT, SITE, SITE_FILES, serve } from './serve.mjs';
 
 // 기획서와 지시서에서 손으로 옮긴 기대값. 구현에서 읽어 오지 않는다.
 const NOTICE = '이 마을은 가상 연출 전시이며 실제 AI 활동이나 접속 상태를 표시하지 않습니다.';
 const PLACES = {
-  record: { name: '작은 기록실', owner: '소이', props: ['스탠드', '노트', '필름', '식물'] },
-  radio: { name: '라디오 작업실', owner: '조이', props: ['마이크', '스케치북', '조명'] },
-  lumen: { name: '루멘 스튜디오', owner: '홀리', props: ['상영관', '필름'] },
-  observatory: { name: '관측소', owner: '도일', props: ['책', '확대경', '별자리'] },
-  plaza: { name: '공동 광장', owner: '모두', props: [] },
+  record: { name: '작은 기록실', owner: '소이', tag: '소이 · 종이와 필름', props: ['스탠드', '노트', '필름', '식물'] },
+  radio: { name: '라디오 작업실', owner: '조이', tag: '조이 · 소리와 그림', props: ['마이크', '스케치북', '조명'] },
+  lumen: { name: '루멘 스튜디오', owner: '홀리', tag: '홀리 · 빛과 스크린', props: ['상영관', '필름'] },
+  observatory: { name: '관측소', owner: '도일', tag: '도일 · 별과 책', props: ['책', '확대경', '별자리'] },
+  plaza: { name: '공동 광장', owner: '모두', tag: '모두 · 작품 세 점', props: [] },
 };
 const IDS = Object.keys(PLACES);
 const HOUSES = IDS.slice(0, 4);
@@ -150,6 +150,67 @@ for (const from of ['file', 'http']) {
         assert.equal(await page.eval('location.href.split("#")[0]'), page.home, '마을을 벗어나지 않는다');
       }
     }));
+    test('실제 뒤로 가기: 눌러서 연 상세와, 바로 연 뒤 한 번이라도 누른 상세는 마을로 닫힌다', () => visit({ from }, async (page) => {
+      await page.click(at('record', '.open'));
+      await opened(page);
+      await page.browserButton('back');
+      await closed(page);
+      await page.browserButton('forward');
+      await opened(page);
+      await page.goto('about:blank');
+      await page.goto(`${page.home}#lumen`);
+      await opened(page);
+      await page.click('#detail .story p');
+      await page.browserButton('back');
+      await closed(page);
+      assert.equal(await page.eval('location.href'), page.home);
+    }));
+    test('실제 뒤로 가기: 바로 연 뒤 한 번도 누르지 않았으면 Chrome은 이전 페이지로 가고, 앞으로 오면 상세가 온전하다', () => visit({ from }, async (page) => {
+      await page.goto('about:blank');
+      await page.goto(`${page.home}#lumen`);
+      await opened(page);
+      await page.browserButton('back');
+      await page.until("location.href === 'about:blank'", '이전 페이지로 감');
+      await page.browserButton('forward');
+      await page.until("location.hash === '#lumen' && document.querySelector('#detail')?.open");
+      await page.click('#detail .close');
+      await closed(page);
+    }));
+    test('배경을 누르면 닫히고, 글자를 끌다가 배경에서 놓으면 닫히지 않는다', () => visit({ from }, async (page) => {
+      await page.click(at('record', '.open'));
+      await opened(page);
+      await page.settle();
+      const p = await page.eval(() => { const r = document.querySelector('#detail .story p').getBoundingClientRect(); return { x: r.x + 30, y: r.y + 10 }; });
+      const mouse = (type, x, y) => page.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: 1, clickCount: 1 });
+      await mouse('mousePressed', p.x, p.y);
+      await mouse('mouseMoved', p.x + 60, p.y);
+      await mouse('mouseMoved', 20, p.y);
+      await mouse('mouseReleased', 20, p.y);
+      await sleep(200);
+      assert.ok(await detail(page), '끌어서 놓은 것은 닫기가 아니다');
+      await page.clickAt(20, 400);
+      await closed(page);
+    }));
+    test('다른 상세를 열면 맨 위부터 보이고, Ctrl을 누른 채 누르면 링크로 남는다', () => visit({ from }, async (page) => {
+      await page.click(at('plaza', '.open'));
+      await opened(page);
+      await page.eval("document.querySelector('#detail .body').scrollTop = 9999");
+      assert.ok(await page.eval("document.querySelector('#detail .body').scrollTop") > 0);
+      await page.press('Escape');
+      await closed(page);
+      await page.click(at('plaza', '.open'));
+      await opened(page);
+      assert.equal(await page.eval("document.querySelector('#detail .body').scrollTop"), 0);
+      await page.press('Escape');
+      await closed(page);
+      assert.equal(await page.eval((s) => {
+        let handled;
+        addEventListener('click', (e) => { handled = e.defaultPrevented; e.preventDefault(); }, { once: true });
+        document.querySelector(s).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+        return handled;
+      }, at('record', '.open')), false);
+      assert.equal(await detail(page), null);
+    }));
     test('상세를 연 채 새로 고쳐도 그 상세가 나오고 뒤로 가기로 닫힌다', () => visit({ from }, async (page) => {
       await page.click(at('radio', '.open'));
       await opened(page);
@@ -174,6 +235,8 @@ for (const from of ['file', 'http']) {
       await opened(page);
       await page.eval("location.hash = 'radio'");
       await page.until("document.querySelector('#detail-title').innerText.trim() === '라디오 작업실'");
+      await page.settle();
+      assert.ok((await detail(page)).focusInside, '포커스가 상세 안에 남는다');
       await page.press('Escape');
       await closed(page);
       await page.eval("location.hash = 'plaza'");
@@ -331,7 +394,7 @@ test('지도와 카드의 글, 상세, 안내가 같다', async () => {
   assert.deepEqual({ ...seen[1280], map: 0 }, { ...seen[375], map: 0 });
   assert.equal(seen[375].notice, NOTICE);
   for (const id of IDS) {
-    assert.ok(seen[375][`${id} 이름표`].includes(PLACES[id].name) && seen[375][`${id} 이름표`].includes(PLACES[id].owner));
+    assert.equal(seen[375][`${id} 이름표`], `${PLACES[id].name} ${PLACES[id].tag} 불빛 켜짐`);
     for (const word of [PLACES[id].name, PLACES[id].owner, ...PLACES[id].props]) assert.ok(seen[375][id].includes(word), `${id}: ${word}`);
   }
 });
@@ -360,6 +423,55 @@ test('이야기는 집마다 3~5문장이고 서로 다르다', () => visit({}, 
   // 말투: 네 집의 문장 끝맺음이 서로 다르다.
   const endings = stories.map((s) => new Set(s.match(/[가-힣]{2}(?=[.!?])/g)));
   for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) assert.deepEqual([...endings[i]].filter((e) => endings[j].has(e)), [], '끝맺음이 겹치지 않는다');
+}));
+test('집 그림과 땅이 지도와 카드에 실제로 그려진다', async () => {
+  for (const [width, shapes] of [[1280, ['.ground', ...IDS.map((id) => at(id, '.art'))]], [375, IDS.map((id) => at(id, '.art'))]]) {
+    await visit({ width }, async (page) => {
+      const blank = await page.eval((list) => list.filter((s) => !document.querySelector(s).checkVisibility({ opacityProperty: true, visibilityProperty: true })), shapes);
+      assert.deepEqual(blank, [], `${width}px에서 숨은 그림`);
+      for (const s of shapes) {
+        const shown = await page.pixels(s);
+        await page.eval((q) => document.querySelector(q).setAttribute('visibility', 'hidden'), s); // 견줄 기준: 그 그림만 숨긴 화면
+        const share = difference(shown, await page.pixels(s));
+        await page.eval((q) => document.querySelector(q).removeAttribute('visibility'), s);
+        assert.ok(share > 0.15, `${width}px ${s}: 그림이 차지한 픽셀 ${(share * 100).toFixed(1)}%`);
+      }
+    });
+  }
+});
+test('상세 그림의 불빛이 마을의 불빛과 같다', () => visit({}, async (page) => {
+  await page.click(at('radio', '.light'));
+  const colors = {};
+  for (const id of ['record', 'radio', 'lumen']) {
+    await page.click(at(id, '.open'));
+    await opened(page);
+    await page.settle();
+    const [village, inside] = await page.eval((s) => [s, '#detail .view'].map((q) => { const el = document.querySelector(q); return { window: getComputedStyle(el.querySelector('.win')).fill, glow: getComputedStyle(el.querySelector('.glow')).opacity }; }), at(id));
+    assert.deepEqual(inside, village, id);
+    colors[id] = inside.window;
+    await page.press('Escape');
+    await closed(page);
+  }
+  assert.equal(new Set(Object.values(colors)).size, 3, '켜짐, 꺼짐, 푸른 켜짐이 서로 다르다');
+}));
+test('소품 열두 개의 그림이 모두 다르다', () => visit({}, async (page) => {
+  const shapes = await page.eval(() => [...document.querySelectorAll('.place .prop use')].map((u) => document.querySelector(u.getAttribute('href')).innerHTML));
+  assert.equal(shapes.length, 12);
+  assert.equal(new Set(shapes).size, 12);
+}));
+test('낮은 가로 화면에서도 상세를 열면 제목이 바로 보인다', () => visit({ width: 667, height: 375 }, async (page) => {
+  for (const id of IDS) {
+    await page.click(at(id, '.open'));
+    await opened(page);
+    await page.settle();
+    assert.ok(await page.eval("document.querySelector('#detail-title').getBoundingClientRect().bottom <= document.querySelector('#detail').getBoundingClientRect().bottom"), id);
+    await page.press('Escape');
+    await closed(page);
+  }
+}));
+test('강제 색 모드에서도 눌린 단추가 모양으로 구별된다', () => visit({ media: { 'forced-colors': 'active' } }, async (page) => {
+  const [day, night] = await page.eval("['day','night'].map(t => parseFloat(getComputedStyle(document.querySelector('[data-set-time=' + t + ']')).borderTopWidth))");
+  assert.ok(night >= day + 2, `눌림 ${night}px, 안 눌림 ${day}px`);
 }));
 test('광장에는 가상 전시라고 적힌 카드가 세 개 있다', () => visit({ hash: '#plaza' }, async (page) => {
   await opened(page);
@@ -390,6 +502,7 @@ test('접근성 이름: 여는 곳과 불빛 단추가 어느 집인지 말해 �
     assert.ok(mine.some((n) => n.properties.some((p) => p.name === 'hasPopup' && p.value.value === 'dialog')));
   }
   assert.ok(buttons.every((n) => n.name.value.trim()), '이름 없는 단추가 없다');
+  assert.equal(nodes.filter((n) => n.role?.value === 'status' && !n.ignored).length, 1, '바뀐 상태를 알리는 곳이 하나 있다');
 }));
 });
 
@@ -542,10 +655,7 @@ describe('대비', LIGHT, () => { for (const time of ['night', 'day']) {
     await page.click(`[data-set-time="${time}"]`);
     await page.eval('document.activeElement.blur()');
     const seen = new Set();
-    for (let i = 0; i < 16; i++) {
-      await page.press('Tab');
-      await page.settle();
-      const ring = await page.eval(() => {
+    const look = () => page.eval(() => {
         const el = document.activeElement;
         if (el === document.body) return null;
         const target = el.matches('.open') ? el.querySelector('.pin') : el;
@@ -555,12 +665,26 @@ describe('대비', LIGHT, () => { for (const time of ['night', 'day']) {
         const a = rgb(s.outlineColor), b = rgb(s.boxShadow);
         const [x, y] = a && b ? [lum(a), lum(b)].sort((p, q) => q - p) : [0, 0];
         return { who: `${el.closest('.place')?.dataset.place ?? ''}${el.className}${el.dataset.setTime ?? ''}${el.dataset.allLights ?? ''}`, style: s.outlineStyle, width: parseFloat(s.outlineWidth), ratio: (x + 0.05) / (y + 0.05) };
-      });
+    });
+    const check = (ring) => assert.ok(ring.style === 'solid' && ring.width >= 2 && ring.ratio >= 3, JSON.stringify(ring));
+    for (let i = 0; i < 16; i++) {
+      await page.press('Tab');
+      await page.settle();
+      const ring = await look();
       if (!ring) continue;
       seen.add(ring.who);
-      assert.ok(ring.style === 'solid' && ring.width >= 2 && ring.ratio >= 3, JSON.stringify(ring));
+      check(ring);
     }
     assert.equal(seen.size, 14, '단추 4개, 다섯 곳의 여는 곳과 불빛 단추 10개를 모두 Tab으로 지난다');
+    await page.eval((s) => document.querySelector(s).focus(), at('record', '.open'));
+    await page.press('Enter');
+    await opened(page);
+    await page.settle();
+    check(await look()); // 제목
+    for (let i = 0; i < 6 && !(await page.eval("document.activeElement.matches('.close')")); i++) await page.press('Tab');
+    const close = await look();
+    assert.equal(close?.who, 'close');
+    check(close);
   }));
 } });
 
@@ -633,6 +757,11 @@ test('JS가 꺼져 있어도 안내와 모든 이야기를 읽을 수 있고 헛
       });
       assert.deepEqual(r, { notice: NOTICE, stories: 5, props: 12, exhibits: 3, buttons: 0 });
       assert.deepEqual(await page.eval(layoutFaults), []);
+      for (const id of IDS) { // 이름표 링크는 그 집의 이야기로 데려간다
+        await page.click(at(id, '.pin'));
+        await page.until(`location.hash === '#${id}'`);
+        assert.ok(await page.eval((s) => { const r = document.querySelector(s).getBoundingClientRect(); return document.querySelector(':target')?.closest(s.split(' ')[0]) && r.top >= -1 && r.top < innerHeight; }, at(id, '.story')), id);
+      }
       assert.deepEqual(page.problems, []);
     });
   }
@@ -688,7 +817,7 @@ test('마을을 한 바퀴 다 써도 요청은 전시 파일뿐이고 저장 �
 // ───────── 파일 검사 ─────────
 const sources = async () => Promise.all(SITE_FILES.map(async (name) => [name, await readFile(path.join(SITE, name), 'utf8')]));
 test('실제 상태로 읽힐 표현이 없다', async () => {
-  const banned = /접속|온라인|오프라인|실시간|활동|생중계|라이브|로그인|로그아웃|채팅|대화방|방문자 수|자리 비움|응답 중|작업 중|근무 중|방송 중|최근 (?:본|접속|활동)|마지막 (?:접속|활동)|\b(?:online|offline|live|active now|last seen|typing)\b/gi;
+  const banned = /접속|온라인|오프라인|실시간|활동|생중계|라이브|로그인|로그아웃|채팅|대화방|방문자 수|자리 비움|응답 중|작업 중|근무 중|(?:방송|활동|접속|작업|응답|근무|회의|입력|시청|대기|통화)\s*(?:하는|하고 있는)?\s*중|지금(?!은 (?:밤|낮|\$\{time\}))|현재|최근 (?:본|접속|활동)|마지막 (?:접속|활동)|\b(?:online|offline|live|active now|last seen|typing)\b/gi;
   for (const [name, text] of await sources()) assert.deepEqual(text.replaceAll(NOTICE, '').replaceAll('aria-live', '').match(banned) ?? [], [], name);
 });
 test('개인 정보 형식, 비밀 값, 내부 경로, 바깥 주소가 없다', async () => {

@@ -9,7 +9,10 @@
     const places = new Map(all('.place').map((el) => [el.dataset.place, el]));
     const dialog = find('#detail');
     const title = find('#detail-title');
-    let shown = null;    // 지금 상세로 보이는 집
+    // 이야기 칸의 id는 JS가 꺼졌을 때 링크가 갈 곳이다. 남겨 두면 브라우저가 그 칸으로 옮겨 가며 상세의 포커스를 지운다.
+    for (const place of places.values()) find('.about', place).removeAttribute('id');
+
+    let shown = null;    // 상세로 보이는 집
     let leaving = false; // 뒤로 가기를 부른 뒤 도착을 기다리는 중
 
     // ── 낮·밤과 불빛: 단추를 누를 때만 바뀐다 ──
@@ -101,7 +104,10 @@
       });
     }
     find('.close', dialog).addEventListener('click', leave);
-    dialog.addEventListener('click', (event) => { if (event.target === dialog) leave(); });
+    // 배경에서 누르기 시작해 배경에서 뗐을 때만 닫는다. 글자를 끌어 고르다 밖에서 놓아도 닫히지 않는다.
+    let pressedOutside = false;
+    dialog.addEventListener('pointerdown', (event) => { pressedOutside = event.target === dialog; });
+    dialog.addEventListener('click', (event) => { if (event.target === dialog && pressedOutside) leave(); });
     dialog.addEventListener('cancel', (event) => { event.preventDefault(); leave(); });
     dialog.addEventListener('close', () => { if (!dialog.open) leave(); }); // 브라우저가 스스로 닫은 때에도 주소를 맞춘다. 늦게 온 신호면 무시한다
     window.addEventListener('popstate', follow);

@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ROOT } from './serve.mjs';
 
@@ -71,6 +72,30 @@ export async function launch() {
       await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {});
     },
   };
+}
+
+// Chrome이 만드는 8비트 PNG만 푼다.
+function decode(png) {
+  const width = png.readUInt32BE(16), height = png.readUInt32BE(20), step = png[25] === 6 ? 4 : 3, row = width * step;
+  const parts = [];
+  for (let at = 8; at < png.length;) { const size = png.readUInt32BE(at); if (png.toString('latin1', at + 4, at + 8) === 'IDAT') parts.push(png.subarray(at + 8, at + 8 + size)); at += size + 12; }
+  const raw = zlib.inflateSync(Buffer.concat(parts)), out = Buffer.alloc(row * height);
+  for (let y = 0; y < height; y++) {
+    const kind = raw[y * (row + 1)];
+    for (let x = 0; x < row; x++) {
+      const a = x >= step ? out[y * row + x - step] : 0, b = y ? out[(y - 1) * row + x] : 0, c = x >= step && y ? out[(y - 1) * row + x - step] : 0;
+      const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+      const guess = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][kind];
+      out[y * row + x] = raw[y * (row + 1) + 1 + x] + guess;
+    }
+  }
+  return { width, height, step, data: out };
+}
+// 두 그림에서 눈에 띄게 다른 픽셀의 비율
+export function difference(a, b) {
+  let n = 0;
+  for (let i = 0; i < a.data.length; i += a.step) if (Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 24) n++;
+  return n / (a.width * a.height);
 }
 
 async function openPage(send, sessions, { width = 1280, height = 800, scale = 1, js = true, media = {}, before, timezone, fontSize } = {}) {
@@ -145,6 +170,15 @@ async function openPage(send, sessions, { width = 1280, height = 800, scale = 1,
       const k = KEYS[name];
       await cdp('Input.dispatchKeyEvent', { type: k.text ? 'keyDown' : 'rawKeyDown', modifiers, ...k });
       await cdp('Input.dispatchKeyEvent', { type: 'keyUp', modifiers, ...k, text: undefined });
+    },
+    // 마우스의 뒤로·앞으로 단추. history.back()과 달리 Chrome이 실제 뒤로 가기로 다룬다.
+    // 누름은 보내지 않는다. 보내면 페이지를 만진 것으로 쳐서 '아직 만지지 않은' 경우를 볼 수 없다.
+    async browserButton(button) { await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 5, y: 5, button, clickCount: 1 }); },
+    // 요소가 놓인 자리의 실제 픽셀
+    async pixels(selector) {
+      const clip = await page.eval((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height, scale: 1 }; }, selector);
+      const { data } = await cdp('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true });
+      return decode(Buffer.from(data, 'base64'));
     },
     async screenshot(full = false) {
       const { data } = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: full });
