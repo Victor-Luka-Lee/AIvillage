@@ -72,7 +72,7 @@ describe('오래 돌려도 지켜지는 것 (씨앗 24개 × 가상 40분, 낮·
         const left = { ...since }; // 가는 곳으로 떠난 때
         let time = timeAt(0), quiet = 0;
         run(walk, 2400, (w, clock, ms) => {
-          if (timeAt(clock) !== time) walk.setTime(time = timeAt(clock));
+          if (timeAt(clock) !== time) { walk.setTime(time = timeAt(clock)); for (const id of WHO) since[id] = clock; }
           const check = (ok, what) => { if (!ok) assert.fail(`씨앗 ${seed}, ${(clock / 1000).toFixed(1)}초: ${what()}`); }; // 글은 틀렸을 때만 만든다
           w.people.forEach((p, i) => {
             const q = before[i];
@@ -82,7 +82,7 @@ describe('오래 돌려도 지켜지는 것 (씨앗 24개 × 가상 40분, 낮·
             if (still(p) || p.spot !== q.spot) left[p.id] = clock;
             check(clock - left[p.id] < 35000, () => `${p.id}이(가) ${p.spot}에 이르지 못하고 헤맴`);
             if (!still(p) || p.mode === 'talk') since[p.id] = clock;
-            if (time === 'day') check(clock - since[p.id] < 60000, () => `${p.id}이(가) 오래 갇힘`);
+            if (time === 'day') check(clock - since[p.id] < 26000, () => `${p.id}이(가) 오래 갇힘`);
           });
           const standing = w.people.filter(still);
           standing.forEach((p, i) => { for (const q of standing.slice(i + 1)) check(Math.abs(p.x - q.x) >= 40 || Math.abs(p.y - q.y) >= 74, () => `${p.id}와(과) ${q.id}이(가) 겹쳐 섬`); });

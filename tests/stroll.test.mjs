@@ -32,14 +32,14 @@ describe('산책', LIGHT, () => {
     }));
     test(`${view}: 캐릭터마다 색을 빼도 윤곽이 다르고, 실제로 그려진다`, () => walk(screen, async (page) => {
       const cut = {};
-      await page.eval(() => { const s = new CSSStyleSheet(); s.replaceSync('.stage * { visibility: hidden; } .walker.test, .walker.test svg, .walker.test svg * { visibility: visible; } .walker.test { transform: translate(120px, 150px) !important; } .walker.test svg { transform: scale(1) !important; } .walker.test .shadow, .walker.test .nick { visibility: hidden; } .walker.test svg * { fill: #000 !important; stroke: #000; } .stage, .stroll { background: #fff !important; }'); document.adoptedStyleSheets = [s]; });
+      await page.eval(() => { const s = new CSSStyleSheet(); s.replaceSync('.stage * { visibility: hidden; } .walker.test, .walker.test svg, .walker.test svg * { visibility: visible; } .walker.test { transform: translate(120px, 150px) !important; } .walker.test .turn { transform: none !important; } .walker.test .shadow, .walker.test .nick { visibility: hidden; } .walker.test svg * { fill: #000 !important; stroke: #000; } .stage, .stroll { background: #fff !important; }'); document.adoptedStyleSheets = [s]; });
       for (const id of HOUSES) {
         await page.eval((who) => { for (const el of document.querySelectorAll('.walker')) el.classList.toggle('test', el.dataset.who === who); }, id);
         cut[id] = await page.pixels('.walker.test');
       }
       const area = {};
       for (const id of HOUSES) { let n = 0; const { data, step } = cut[id]; for (let i = 0; i < data.length; i += step) if (data[i] < 128) n++; area[id] = n * step / data.length; assert.ok(area[id] > 0.15, `${id}: 그려진 넓이 ${area[id]}`); }
-      HOUSES.forEach((a, i) => { for (const b of HOUSES.slice(i + 1)) { const d = difference(cut[a], cut[b]); assert.ok(d > 0.1, `${a}/${b} 윤곽 차이 ${(d * 100).toFixed(1)}%`); } });
+      HOUSES.forEach((a, i) => { for (const b of HOUSES.slice(i + 1)) { const d = difference(cut[a], cut[b]); assert.ok(d > 0.15, `${a}/${b} 윤곽 차이 ${(d * 100).toFixed(1)}%`); } });
     }));
     test(`${view}: 낮이 되면 걷고, 다리가 움직이고, 한 걸음도 튀지 않는다`, () => walk(screen, async (page) => {
       await day(page);
@@ -223,9 +223,9 @@ describe('산책', LIGHT, () => {
   test('광장 뒤로 걸으면 등불 기둥 뒤로, 앞으로 걸으면 이젤 앞으로 지나간다', () => walk({}, async (page) => {
     await page.eval("document.querySelector('[data-set-time=\"day\"]').click()");
     await page.settle();
-    // 등불 기둥(광장 그림 220,215)과 앞 이젤의 그림(220,262)이 있는 곳의 색을 본다
+    // 등불 기둥(광장 그림 220,160. 뒤에 선 사람의 몸통 높이)과 앞 이젤의 그림(220,262)이 있는 곳의 색을 본다
     const color = async () => {
-      const [w, h, points] = await page.eval((s) => { const r = document.querySelector(s).getBoundingClientRect(), k = r.width / 440, b = document.querySelector('.stage').getBoundingClientRect(); return [b.width, b.height, [[220, 180], [220, 262]].map(([x, y]) => [r.x - b.x + x * k, r.y - b.y + y * k])]; }, at('plaza', '.art'));
+      const [w, h, points] = await page.eval((s) => { const r = document.querySelector(s).getBoundingClientRect(), k = r.width / 440, b = document.querySelector('.stage').getBoundingClientRect(); return [b.width, b.height, [[220, 160], [220, 262]].map(([x, y]) => [r.x - b.x + x * k, r.y - b.y + y * k])]; }, at('plaza', '.art'));
       const shot = await page.pixels('.stage');
       return points.map(([x, y]) => { const i = (Math.round(y * shot.height / h) * shot.width + Math.round(x * shot.width / w)) * shot.step; return [...shot.data.subarray(i, i + 3)].join(); });
     };
