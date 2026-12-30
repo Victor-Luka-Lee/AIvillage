@@ -147,7 +147,8 @@ async function openPage(send, sessions, { width = 1280, height = 800, scale = 1,
     // 끝이 있는 움직임이 모두 멈출 때까지 기다린다.
     async settle() {
       await page.until("document.getAnimations({subtree:true}).every(a => a.playState !== 'running')", '움직임이 멈춤');
-      if (js) await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))');
+      // 시계를 손으로 넘기는 시험에서도 실제 화면이 그려지기를 기다린다
+      if (js) await page.eval('new Promise(r => { const f = window.__realFrame ?? requestAnimationFrame; f(() => f(() => r(true))); })');
     },
     // 실제 마우스 입력. 요소 한가운데를 누른다. 다른 것이 가리고 있으면 그것이 눌린다.
     async click(selector) {

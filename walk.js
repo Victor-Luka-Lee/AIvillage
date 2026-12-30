@@ -105,7 +105,7 @@ const VillageWalk = (() => {
       const { path, s, x, y } = spots[start[id]];
       return { id, mode: 'rest', spot: start[id], path, s, x, y, lane: 0, face: x < PLAZA.x ? 1 : -1, walked: 0, route: [], wait: 0, stood: 0, keptBy: null, spoken: false, scatter: false, trips: 0 };
     });
-    const walk = { people, talk: null, step, setTime, get time() { return time; } };
+    const walk = { people, talks, talk: null, step, setTime, get time() { return time; } };
     for (const p of people) p.wait = time === 'day' ? between(4000, 9000) : between(9000, 26000);
 
     const person = (id) => people.find((p) => p.id === id);

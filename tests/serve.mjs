@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SITE = process.env.SITE_DIR ? path.resolve(process.env.SITE_DIR) : ROOT;
-export const SITE_FILES = ['index.html', 'village.css', 'village.js', 'icon.svg'];
+export const SITE_FILES = ['index.html', 'village.css', 'walk.js', 'stroll.js', 'village.js', 'icon.svg'];
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml' };
 

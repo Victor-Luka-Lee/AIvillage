@@ -43,6 +43,7 @@
     function show(place) {
       const about = find('.about', place).cloneNode(true);
       const art = find('.art', place).cloneNode(true);
+      for (const part of art.querySelectorAll('[id]')) part.removeAttribute('id'); // 산책 공간이 가리키는 그림은 마을의 것 하나다
       const icon = find('.icon', place).cloneNode(true);
       title.textContent = find('.name', place).textContent;
       find('.who', dialog).textContent = find('.who', place).textContent;
