@@ -301,7 +301,10 @@ describe('움직임 줄이기', LIGHT, () => {
         await page.settle();
         const before = await stroll(page), shot = (await page.screenshot()).toString('base64');
         assert.equal(before.bubbles.length, 2, '두 사람이 한마디씩');
-        assert.notEqual(before.bubbles[0].who, before.bubbles[1].who);
+        const talk = (await script(page)).find((x) => x.turns[0].text === before.bubbles[0].text);
+        assert.deepEqual(before.bubbles.map((b) => [b.who, b.text]), talk.turns.map((s) => [s.who, s.text]), '한 편이 통째로 보인다');
+        const [a, b] = before.bubbles.map((x) => before.people[x.who]);
+        assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < a.width * 2.6, '말하는 두 사람이 가까이 서 있다');
         assert.equal(await tick(page, 30000), 0);
         assert.deepEqual(await stroll(page), before);
         assert.equal((await page.screenshot()).toString('base64'), shot);
@@ -470,6 +473,8 @@ describe('말풍선 자리', LIGHT, () => {
     test(`모든 자리와 모든 대사에서 화면 안에 있고 아무것도 가리지 않는다: ${name}`, async (t) => {
       await walk(screen, async (page) => {
         assert.deepEqual(await page.eval(layoutFaults), []);
+        await page.eval("document.querySelector('.stroll').scrollIntoView({ block: 'center', behavior: 'instant' })"); // 안 보이면 산책이 쉰다
+        await page.until('window.__tick(0) > 0');
         const { checked, covered, ...r } = await page.eval(bubbleFaults, false);
         assert.deepEqual(r, { faults: [], count: 0 });
         assert.ok(checked > 700, `본 말풍선 ${checked}개`);

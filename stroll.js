@@ -31,7 +31,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const box = layer.getBoundingClientRect(), small = strip.checkVisibility();
     const { x, y, width, height } = small ? strip.viewBox.baseVal : { x: 0, y: 0, width: 1600, height: 900 };
     const unit = Math.min(box.width / width, box.height / height);
-    view = { unit, left: x - (box.width / unit - width) / 2, top: y - (box.height / unit - height) / 2, width: box.width, height: box.height, hard: [] };
+    view = { unit, left: x - (box.width / unit - width) / 2, top: y - (box.height / unit - height) * (small ? 1 : 0.5), width: box.width, height: box.height, hard: [] };
     if (!small) {
       view.hard = all('.place .row').map((row) => { const r = row.getBoundingClientRect(); return { left: r.left - box.left - 6, top: r.top - box.top - 6, right: r.right - box.left + 6, bottom: r.bottom - box.top + 6 }; });
     }
@@ -80,7 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
     bubble.dataset.key = '';
   }
   // 말풍선은 말이 바뀔 때 한 번만 자리를 잡는다. 지나가는 사람 때문에 들썩이지 않는다.
-  // 둘이 함께 떠 있을 때(side)는 왼쪽 사람의 말을 왼쪽 반에, 오른쪽 사람의 말을 오른쪽 반에 둔다.
+  // 둘이 함께 떠 있을 때(side)는 왼쪽 사람의 말을 왼쪽 반에, 오른쪽 사람의 말을 오른쪽 반에 둔다. 너무 좁으면 위아래로 쌓는다.
   function say(bubble, { who, text }, key, side) {
     if (bubble.dataset.key === key) return;
     bubble.dataset.key = key;
@@ -93,12 +93,15 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     const me = heads.find((h) => h.id === who);
     const soft = heads.filter((h) => h !== me);
-    const half = view.width / 2, bounds = { left: side === 1 ? half + 3 : 6, top: 4, right: side === 0 ? half - 3 : view.width - 6, bottom: view.height };
+    const half = view.width / 2, wide = half >= 120;
+    const bounds = { left: wide && side === 1 ? half + 3 : 6, top: 2, right: wide && side === 0 ? half - 3 : view.width - 6, bottom: view.height };
+    const hard = side === 1 && !wide ? [...view.hard, bubbles[0].place] : view.hard;
     bubble.style.width = '';
     bubble.style.maxWidth = side === undefined ? '' : `min(13.5rem, ${Math.floor(bounds.right - bounds.left)}px)`;
     bubble.style.width = `${Math.ceil(find('.said', bubble).getBoundingClientRect().width + bubble.offsetWidth - bubble.clientWidth + parseFloat(getComputedStyle(bubble).paddingLeft) * 2) + 1}px`;
     const size = { width: bubble.offsetWidth, height: bubble.offsetHeight };
-    const { x, y, tail } = VillageWalk.placeBubble({ size, tip: { x: me.x, y: me.top }, bounds, hard: view.hard, soft });
+    const { x, y, tail } = VillageWalk.placeBubble({ size, tip: { x: me.x, y: me.top }, bounds, hard, soft });
+    bubble.place = { left: x, top: y - 3, right: x + size.width, bottom: y + size.height + 3 };
     bubble.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     const stem = find('.tail', bubble);
     stem.style.transform = `translateX(${Math.round(x + tail) - Math.round(x)}px) scaleY(${((me.top - y - size.height) / 10).toFixed(2)})`;

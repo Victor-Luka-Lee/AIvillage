@@ -6,6 +6,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { difference } from './chrome.mjs';
+import { CLOCK } from './clock.mjs';
 import { HOUSES, IDS, LIGHT, NOTICE, PLACES, WIDTHS, at, closed, contrastFaults, detail, focusedPlace, layoutFaults, litIds, look, opened, visit } from './page.mjs';
 import { ROOT, SITE, SITE_FILES } from './serve.mjs';
 
@@ -272,13 +273,17 @@ for (const from of ['file', 'http']) {
 }
 
 // ───────── 저절로 바뀌지 않음 ─────────
+// v1.1: 산책이 스스로 움직이므로 산책의 시계만 손에 쥐고 견준다. 산책한 뒤의 화면까지 같은지도 본다.
 test('시각, 시간대, 시스템 색 설정이 달라도 처음 화면이 픽셀까지 같다', async () => {
   const fakeClock = (hour) => `(() => { const R = Date, t = new R(2026, 5, 1, ${hour}).getTime(); window.Date = class extends R { constructor(...a) { a.length ? super(...a) : super(t); } static now() { return t; } }; })()`;
   const shots = [];
   for (const [hour, scheme, timezone] of [[13, 'light', 'Asia/Seoul'], [1, 'dark', 'Asia/Seoul'], [6, 'light', 'America/New_York']]) {
-    await visit({ before: fakeClock(hour), media: { 'prefers-color-scheme': scheme }, timezone }, async (page) => {
+    await visit({ before: `${CLOCK};${fakeClock(hour)}`, media: { 'prefers-color-scheme': scheme }, timezone }, async (page) => {
       assert.equal(await page.eval('new Date().getHours()'), hour, '가짜 시계가 걸렸다');
-      shots.push((await page.screenshot()).toString('base64'));
+      const first = (await page.screenshot()).toString('base64');
+      await page.eval('window.__tick(20000)');
+      await page.settle();
+      shots.push(first + (await page.screenshot()).toString('base64'));
     });
   }
   assert.ok(shots.every((s) => s === shots[0]));
@@ -286,6 +291,7 @@ test('시각, 시간대, 시스템 색 설정이 달라도 처음 화면이 픽�
 test('열어 둔 채 시스템 색을 바꾸거나 시간이 흘러도 그대로다', () => visit({ media: { 'prefers-color-scheme': 'light' } }, async (page) => {
   await page.click('[data-set-time="day"]');
   await page.click(at('radio', '.light'));
+  await page.click('#stroll-toggle'); // v1.1: 산책만 멈춘다. 산책이 도는 동안 나머지가 그대로인지는 stroll.test.mjs가 본다
   await page.settle();
   await page.eval('window.__changes = 0; new MutationObserver(l => window.__changes += l.length).observe(document, {subtree:true, childList:true, attributes:true, characterData:true}); 0');
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
@@ -358,9 +364,11 @@ test('집 그림과 땅이 지도와 카드에 실제로 그려진다', async ()
       assert.deepEqual(blank, [], `${width}px에서 숨은 그림`);
       for (const s of shapes) {
         const shown = await page.pixels(s);
-        await page.eval((q) => document.querySelector(q).setAttribute('visibility', 'hidden'), s); // 견줄 기준: 그 그림만 숨긴 화면
+        // 견줄 기준: 그 그림만 숨긴 화면. v1.1: 지도의 광장은 바닥(.art)과 등불·이젤(.fore) 두 겹이라 함께 숨긴다
+        const layers = width === 1280 && s === at('plaza', '.art') ? [s, '.fore'] : [s];
+        await page.eval((q) => q.forEach((x) => document.querySelector(x).setAttribute('visibility', 'hidden')), layers);
         const share = difference(shown, await page.pixels(s));
-        await page.eval((q) => document.querySelector(q).removeAttribute('visibility'), s);
+        await page.eval((q) => q.forEach((x) => document.querySelector(x).removeAttribute('visibility')), layers);
         assert.ok(share > 0.15, `${width}px ${s}: 그림이 차지한 픽셀 ${(share * 100).toFixed(1)}%`);
       }
     });
@@ -515,7 +523,7 @@ describe('대비', LIGHT, () => { for (const time of ['night', 'day']) {
         return { who: `${el.closest('.place')?.dataset.place ?? ''}${el.className}${el.dataset.setTime ?? ''}${el.dataset.allLights ?? ''}`, style: s.outlineStyle, width: parseFloat(s.outlineWidth), ratio: (x + 0.05) / (y + 0.05) };
     });
     const check = (ring) => assert.ok(ring.style === 'solid' && ring.width >= 2 && ring.ratio >= 3, JSON.stringify(ring));
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 17; i++) {
       await page.press('Tab');
       await page.settle();
       const ring = await look();
@@ -523,7 +531,7 @@ describe('대비', LIGHT, () => { for (const time of ['night', 'day']) {
       seen.add(ring.who);
       check(ring);
     }
-    assert.equal(seen.size, 14, '단추 4개, 다섯 곳의 여는 곳과 불빛 단추 10개를 모두 Tab으로 지난다');
+    assert.equal(seen.size, 15, '단추 5개(v1.1의 산책 단추 포함), 다섯 곳의 여는 곳과 불빛 단추 10개를 모두 Tab으로 지난다');
     await page.eval((s) => document.querySelector(s).focus(), at('record', '.open'));
     await page.press('Enter');
     await opened(page);
@@ -550,6 +558,7 @@ test('움직임 줄이기에서는 아무것도 움직이지 않는다', async (
   });
 });
 test('가만히 두면 다시 그리지 않고, 끝없는 움직임과 넓은 흐림 효과가 없다', () => visit({}, async (page) => {
+  await page.click('#stroll-toggle'); // v1.1: 산책을 멈추면 베타처럼 완전히 쉰다
   await page.cdp('Performance.enable');
   const metrics = async () => Object.fromEntries((await page.cdp('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
   await sleep(500);
