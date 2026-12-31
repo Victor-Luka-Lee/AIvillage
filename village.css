@@ -1,0 +1,330 @@
+/* 08 Village: 작은 불빛 마을
+   낮과 밤은 <html data-time>, 불빛은 각 집의 data-lit만 따른다. 시스템 색 설정은 보지 않는다. */
+
+:root {
+  --sans: "Malgun Gothic", "맑은 고딕", "Noto Sans KR", "Apple SD Gothic Neo", system-ui, sans-serif;
+  --serif: "Noto Serif KR", "Batang", "바탕", "AppleMyungjo", serif;
+  --round: 10px;
+}
+
+/* 밤: 차콜과 크림 */
+:root[data-time="night"] {
+  color-scheme: only dark;
+  --page: #15171c;
+  --panel: #20232a;
+  --ink: #f4ead6;
+  --soft: #c9bea9;
+  --edge: #8c8371;
+  --press: #f0dfbd;
+  --press-ink: #221d14;
+  --press-edge: #6b6250;
+  --scene: radial-gradient(ellipse 50% 50% at 50% 50%, #33404e 0%, #20272f 55%, #15171c 100%);
+  --ring: #ffd67f;
+  --halo: #14161b;
+  /* 그림의 색조: 물체 고유색을 얼마나 남기고 무엇과 섞을지 */
+  --keep: 45%;
+  --air: #0e1a2c;
+  --glow: 1;
+  --star: .8;
+  --off: #223348;
+  --body: 80%; /* 캐릭터는 그림보다 또렷하게 */
+}
+
+/* 낮: 마른 볕과 옅은 먼지 */
+:root[data-time="day"] {
+  color-scheme: only light;
+  --page: #d9ccb3;
+  --panel: #fbf4e4;
+  --ink: #26221c;
+  --soft: #554b3d;
+  --edge: #7d725e;
+  --press: #2f2a23;
+  --press-ink: #fbf1dc;
+  --press-edge: #a3977f;
+  --scene: radial-gradient(ellipse 50% 50% at 50% 50%, #f0e3c6 0%, #e3d5b9 55%, #d9ccb3 100%);
+  --ring: #1c1a16;
+  --halo: #fff8e8;
+  --keep: 86%;
+  --air: #d29a63;
+  --glow: .34;
+  --star: 0;
+  --off: #58737c;
+  --body: 92%;
+}
+
+[data-place] { --lamp: #ffd488; }
+[data-place="record"] { --mark: #324a7c; }
+[data-place="radio"] { --mark: #a8472a; }
+[data-place="lumen"] { --mark: #1f66ad; --lamp: #b9dcff; }
+[data-place="observatory"] { --mark: #2b6866; }
+[data-place="plaza"] { --mark: #7d5716; }
+
+* { box-sizing: border-box; margin: 0; }
+html { scrollbar-gutter: stable; background: var(--page); }
+html:has(dialog[open]) { overflow: hidden; }
+body { background: var(--page); color: var(--ink); font: 1rem/1.7 var(--sans); word-break: keep-all; overflow-wrap: anywhere; }
+.defs { position: absolute; width: 0; height: 0; }
+ul { list-style: none; padding: 0; }
+a { color: inherit; text-decoration: none; }
+.icon { width: 1.5rem; height: 1.5rem; flex: none; display: block; }
+
+button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+  min-width: 44px; min-height: 44px; padding: .4rem .85rem;
+  font: 600 .95rem/1.25 var(--sans); word-break: keep-all;
+  color: var(--ink); background: var(--panel); border: 1.5px solid var(--edge); border-radius: var(--round); cursor: pointer;
+}
+button .icon { width: 1.2rem; height: 1.2rem; }
+button[aria-pressed="true"] { background: var(--press); color: var(--press-ink); border-color: var(--press-edge); }
+/* 밝은 테두리와 어두운 테두리를 겹쳐 어떤 그림 위에서도 보이게 한다 */
+button:focus-visible, .open:focus-visible .pin, #detail-title:focus-visible, #stroll-still:focus { outline: 3px solid var(--ring); outline-offset: 3px; box-shadow: 0 0 0 3px var(--halo), 0 0 0 9px var(--halo); }
+.open:focus-visible { outline: none; }
+
+/* ── 머리 ── */
+.top { max-width: 1680px; margin: auto; padding: 1.1rem clamp(.75rem, 2.4vw, 2.5rem) .75rem; display: grid; gap: .7rem 2rem; }
+h1 { font: 700 clamp(1.45rem, 1.1rem + 1.5vw, 2.2rem)/1.25 var(--serif); letter-spacing: -.01em; }
+h1 .mark { white-space: nowrap; }
+#notice { font-size: .95rem; line-height: 1.55; color: var(--ink); }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.group { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+#stroll-note, #stroll-still { font-size: .875rem; line-height: 1.45; color: var(--ink); }
+#stroll-note { flex: 1 1 9rem; }
+#stroll-still { display: none; flex-basis: 100%; }
+#status { flex-basis: 100%; }
+@media (max-width: 42em) { .controls { gap: .5rem; } }
+@media (max-width: 22em) { .top { padding-top: .8rem; row-gap: .5rem; } }
+#status { font-size: .875rem; line-height: 1.45; color: var(--soft); }
+
+/* ── 그림 ── */
+.art, .ground { display: block; width: 100%; height: auto; overflow: visible; }
+.art :not([fill]), .ground * { fill: color-mix(in srgb, currentColor var(--keep), var(--air)); }
+.art .ln, .ground .ln { fill: none; stroke: color-mix(in srgb, currentColor var(--keep), var(--air)); stroke-linecap: round; stroke-linejoin: round; }
+.art .flat { stroke-linecap: butt; }
+.ground .dash { stroke-dasharray: 1.5 20; stroke-linecap: butt; }
+.ground .shadow { fill: #1a2320; opacity: .3; }
+.ground .stars * { fill: #f6e9cc; }
+.ground .stars { opacity: var(--star); transition: opacity .4s; }
+.art .win { fill: var(--off); }
+[data-lit="on"] .art .win { fill: var(--lamp); }
+.art .shade * { fill: #4b3a2a; }
+.art .shade .ln { fill: none; stroke: #4b3a2a; }
+[data-lit="off"] .art .shade { opacity: .45; }
+.glow { opacity: var(--glow); transition: opacity .4s; pointer-events: none; }
+[data-lit="off"] .glow { opacity: 0; }
+.house { transition: transform .25s ease-out; }
+.place:has(.open:hover) .house, .place:has(.open:focus-visible) .house { transform: translateY(-5px); }
+
+/* 산책 공간은 위의 그림을 <use>로 다시 쓴다. 그 안에는 바깥 조상을 가리키는 규칙이 닿지 않으므로, 상태는 물려받는 변수로 넘긴다 */
+[color] { fill: color-mix(in srgb, currentColor var(--keep), var(--air)); }
+.ln { fill: none; stroke: color-mix(in srgb, currentColor var(--keep), var(--air)); stroke-linecap: round; stroke-linejoin: round; }
+.flat, .dash { stroke-linecap: butt; }
+.dash { stroke-dasharray: 1.5 20; }
+.shadow { fill: #1a2320; opacity: .3; }
+.win { fill: var(--window); }
+.shade * { fill: #4b3a2a; }
+.shade .ln { fill: none; stroke: #4b3a2a; }
+.shade { opacity: var(--shade); }
+.stroll .fore, .stroll .strip { --window: var(--lamp); --shade: 1; --lamp: #ffd488; }
+.strip .lumen { --lamp: #b9dcff; --window: var(--lamp); }
+.stage:has([data-place="record"][data-lit="off"]) .strip .record, .stage:has([data-place="radio"][data-lit="off"]) .strip .radio,
+.stage:has([data-place="lumen"][data-lit="off"]) .strip .lumen, .stage:has([data-place="observatory"][data-lit="off"]) .strip .observatory,
+.stage:has([data-place="plaza"][data-lit="off"]) :is(.fore, .strip .plaza) { --window: var(--off); --shade: .45; --glow: 0; }
+.house { transform: translateY(var(--lift, 0)); }
+.stage:has([data-place="plaza"] .open:is(:hover, :focus-visible)) .fore { --lift: -5px; }
+
+/* ── 이름표: 지도와 카드가 함께 쓴다 ── */
+.row { display: flex; align-items: stretch; gap: .4rem; }
+.row h2 { font: inherit; }
+.pin {
+  position: relative; z-index: 20; display: flex; align-items: center; gap: .55rem; min-height: 44px; height: 100%;
+  padding: .35rem .7rem .35rem .4rem; background: var(--panel); border: 1.5px solid var(--edge); border-radius: var(--round);
+}
+.badge { display: grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; border-radius: 7px; background: var(--mark); color: #fff6e3; }
+.name { display: block; font: 700 1rem/1.3 var(--sans); }
+.pin .who { display: block; font-size: .8125rem; line-height: 1.35; color: var(--soft); }
+.open:hover .pin { border-color: var(--ink); }
+.open::before { content: ""; position: absolute; inset: 0; z-index: 1; }
+.light { position: relative; z-index: 20; flex: none; padding: .35rem .55rem; font-size: .8125rem; }
+.light .state { display: block; }
+
+/* ── 카드 (기본) ── */
+.stage { max-width: 1680px; margin: auto; padding: .5rem clamp(.75rem, 2.4vw, 2.5rem) 2rem; display: grid; gap: 1rem; }
+.ground { display: none; }
+.place { position: relative; min-width: 0; overflow: hidden; background: var(--panel); border: 1.5px solid var(--edge); border-radius: 14px; }
+.place > .art { background: var(--scene); padding: .75rem 1rem 0; max-height: 19rem; }
+.place > .row { padding: .6rem; flex-wrap: wrap; }
+.place h2 { flex: 1 1 9rem; min-width: 0; }
+.place .pin { border-color: transparent; padding-left: 0; }
+.js .about { display: none; }
+
+@media (min-width: 42em) {
+  .stage { grid-template-columns: 1fr 1fr; }
+  .place[data-place="plaza"] { grid-column: 1 / -1; }
+}
+
+/* ── 산책 ── */
+/* 위치는 stroll.js가 transform으로만 옮긴다. --unit은 지도 좌표 한 칸의 픽셀, --left와 --top은 보이는 곳의 왼쪽 위다. */
+.stroll { container-type: size; order: -1; position: relative; grid-column: 1 / -1; height: clamp(12.5rem, 34svh, 16.5rem); overflow: hidden; pointer-events: none; border: 1.5px solid var(--edge); border-radius: 14px; background: var(--scene); }
+@media (max-width: 16em) { .stroll { height: 19rem; } }
+/* 눕힌 휴대전화나 크게 확대한 화면처럼 낮으면 산책 공간과 첫 카드를 나란히 놓아, 첫 카드가 첫 화면에 보이게 한다 */
+@media (max-height: 32em) and (min-width: 23em) {
+  .js .stage { grid-template-columns: 1fr 1fr; }
+  .js .stroll, .js .place[data-place="plaza"] { grid-column: auto; }
+  .js .stroll { height: 12.5rem; }
+  .js .place > .art { max-height: 8.25rem; }
+}
+html:not(.js) .stroll { display: none; }
+.strip { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.strip .record { transform: translate(508px, 262px) scale(.4); }
+.strip .observatory { transform: translate(916px, 258px) scale(.4); }
+.strip .radio { transform: translate(500px, 470px) scale(.37); }
+.strip .lumen { transform: translate(937px, 470px) scale(.37); }
+/* 넓적하면 길 끝이 보이므로 집을 그 자리에 크게 놓는다 */
+@container (min-aspect-ratio: 19/10) {
+  .strip .record { transform: translate(346px, 226px) scale(.44); }
+  .strip .observatory { transform: translate(1066px, 216px) scale(.42); }
+  .strip .radio { transform: translate(356px, 470px) scale(.42); }
+  .strip .lumen { transform: translate(1056px, 470px) scale(.42); }
+}
+@container (min-aspect-ratio: 23/10) {
+  .strip .record { transform: translate(268px, 178px) scale(.6); }
+  .strip .observatory { transform: translate(1076px, 172px) scale(.6); }
+  .strip .radio { transform: translate(306px, 432px) scale(.55); }
+  .strip .lumen { transform: translate(1052px, 432px) scale(.55); }
+}
+.fore { position: absolute; z-index: 5; overflow: visible; width: calc(496 * var(--unit)); height: calc(428.4 * var(--unit)); left: calc((552 - var(--left)) * var(--unit)); top: calc((220.5 - var(--top)) * var(--unit)); }
+.walker { position: absolute; left: 0; top: 0; width: calc(56 * var(--unit)); height: calc(88 * var(--unit)); margin: calc(-84 * var(--unit)) 0 0 calc(-28 * var(--unit)); will-change: transform; }
+.walker svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.walker [color] { fill: color-mix(in srgb, currentColor var(--body), var(--air)); }
+.walker .ln { fill: none; stroke: color-mix(in srgb, currentColor var(--body), var(--air)); stroke-linecap: round; stroke-linejoin: round; }
+.walker .shadow { fill: #1a2320; opacity: .32; }
+.leg { transform-box: view-box; transform-origin: 0 -22px; }
+.nick { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); padding: 0 .25rem; white-space: nowrap; font: 700 .6875rem/1.35 var(--sans); color: var(--ink); background: var(--panel); border-radius: 4px; }
+.walker[data-who="record"] .nick { bottom: 92%; }
+.walker[data-who="radio"] .nick { bottom: 89%; }
+.walker[data-who="observatory"] .nick { bottom: 86%; }
+.bubble { position: absolute; left: 0; top: 0; z-index: 25; width: max-content; max-width: min(13.5rem, 100% - 12px); text-wrap: balance; padding: .25rem .6rem; font-size: .8125rem; line-height: 1.4; color: var(--ink); background: var(--panel); border: 1.5px solid var(--edge); border-radius: 10px; }
+.bubble + .bubble { z-index: 24; }
+.bubble[hidden] { display: none; }
+.tail { position: absolute; left: -6px; top: 100%; width: 12px; height: 10px; transform-origin: 6px 0; background: var(--edge); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+
+/* ── 대사 ── */
+.script { max-width: 1680px; margin: auto; padding: 1rem clamp(.75rem, 2.4vw, 2.5rem) 3rem; display: grid; gap: .8rem; }
+.script h2 { font: 700 1.35rem/1.35 var(--serif); }
+.script > p { font-size: .95rem; color: var(--soft); }
+.talks { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); }
+.talk { display: grid; align-content: start; gap: .35rem; padding: .85rem 1rem; font-size: .95rem; line-height: 1.6; background: var(--panel); border: 1.5px solid var(--edge); border-radius: 12px; }
+.talk h3 { font: 700 1rem/1.4 var(--sans); }
+.talk p { display: flex; gap: .6rem; }
+.talk b { flex: none; }
+.talk span { min-width: 0; }
+
+/* ── 지도 ── */
+@media (min-width: 56.25em) {
+  .top { grid-template-columns: 1fr auto; align-items: end; }
+  .controls { grid-column: 2; grid-row: 1 / span 2; justify-content: flex-end; max-width: 34rem; }
+  #stroll-note { flex: none; }
+  #status { flex: 0 1 auto; order: 1; }
+  #stroll-note { order: 2; }
+  #stroll-still { order: 3; text-align: right; }
+  .js .stage {
+    position: relative; display: block; padding: 0; aspect-ratio: 16 / 9;
+    width: min(100%, max(56rem, (100vh - 7.5rem) * 1.78)); background: var(--scene);
+  }
+  .js .stroll { container-type: normal; position: absolute; inset: 0; height: auto; overflow: visible; border: 0; background: none; }
+  .js .strip { display: none; }
+  .js .stage .upper { visibility: hidden; } /* 광장의 등불과 이젤은 .fore가 겹쳐 그린다. 그래야 뒤로 걷는 사람이 가려진다 */
+  .js .ground { display: block; position: absolute; inset: 0; height: 100%; }
+  .js .place { position: absolute; width: 31%; aspect-ratio: 440 / 380; overflow: visible; background: none; border: 0; border-radius: 0; }
+  /* 이름표 줄은 위치 기준이 되지 않게 격자로 겹친다. 그래야 .open의 누르는 영역이 그림 전체가 된다 */
+  .js .place { display: grid; }
+  .js .place > .art { grid-area: 1 / 1; padding: 0; background: none; max-height: none; }
+  .js .place > .row { grid-area: 1 / 1; place-self: end center; width: max-content; margin-bottom: 2.5%; padding: 0; flex-wrap: nowrap; }
+  .js .place h2 { flex: none; }
+  .js .place .pin { border-color: var(--edge); padding-left: .4rem; }
+  .js .open:hover .pin { border-color: var(--ink); }
+  .js .place .open::before { inset: 4% 5% 6%; }
+  .js .place[data-place="record"] { left: 3.5%; top: 1%; }
+  .js .place[data-place="observatory"] { left: 65.5%; top: 0; }
+  .js .place[data-place="plaza"] { left: 34.5%; top: 24.5%; }
+  .js .place[data-place="plaza"] > .row { place-self: start center; margin: 81% 0 0; }
+  .js .place[data-place="radio"] { left: 4%; top: 48.5%; }
+  .js .place[data-place="lumen"] { left: 65%; top: 48.5%; }
+}
+@media (min-width: 56.25em) and (max-width: 68em) {
+  .js .place .badge { width: 1.9rem; height: 1.9rem; }
+  .js .place .badge .icon { width: 1.25rem; height: 1.25rem; }
+  .js .place .name { font-size: .9375rem; }
+  .js .light .icon { display: none; }
+}
+
+/* 낮과 밤을 바꾼 직후 옅은 막이 한 번 걷힌다 */
+.stage::after { content: ""; position: absolute; inset: 0; z-index: 30; opacity: 0; pointer-events: none; background: var(--page); }
+.js .stage { position: relative; }
+.turned[data-time="day"] .stage::after { animation: veil-day .6s ease-out; }
+.turned[data-time="night"] .stage::after { animation: veil-night .6s ease-out; }
+@keyframes veil-day { from { opacity: .8; } }
+@keyframes veil-night { from { opacity: .8; } }
+
+/* ── 상세 ── */
+dialog {
+  margin: auto; padding: 0; width: min(60rem, 100% - 1.5rem); max-width: none; height: fit-content; max-height: min(46rem, 100dvh - 1.5rem); overflow: hidden;
+  color: var(--ink); background: var(--panel); border: 1.5px solid var(--edge); border-radius: 16px;
+}
+dialog[open] { display: flex; flex-direction: column; animation: rise .28s ease-out; }
+dialog::backdrop { background: rgb(10 11 14 / .72); }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+.bar { flex: none; display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .6rem .7rem; border-bottom: 1.5px solid var(--edge); }
+.bar .badge { width: 44px; height: 44px; }
+.bar .badge .icon { width: 1.75rem; height: 1.75rem; }
+.body { overflow: auto; overscroll-behavior: contain; min-height: 0; }
+.view { background: var(--scene); padding: .5rem 1rem 1rem; }
+.view .art { max-height: min(15rem, 30vh); }
+.text { padding: 1.3rem clamp(.8rem, 3vw, 2rem) 1.5rem; min-width: 0; }
+#detail-title:focus-visible { outline-offset: 2px; box-shadow: 0 0 0 3px var(--halo); }
+#detail-title { width: fit-content; font: 700 clamp(1.4rem, 1.2rem + 1vw, 1.9rem)/1.3 var(--serif); border-radius: 4px; }
+.text > .who { margin-top: .45rem; color: var(--soft); font-size: .95rem; }
+.about, .words { display: grid; gap: 1.1rem; }
+.words { margin-top: 1.1rem; }
+.story { display: grid; gap: .8rem; font-size: 1.0625rem; line-height: 1.85; }
+.about h3, .words h3 { font: 700 1rem/1.4 var(--sans); }
+.props { display: grid; gap: .7rem; }
+.prop { display: flex; align-items: center; gap: .8rem; font-size: .95rem; line-height: 1.55; min-width: 0; }
+.prop b { display: block; }
+.prop span { color: var(--soft); }
+.prop div, .exhibit div { min-width: 0; }
+.thing { flex: none; width: 3.25rem; height: 3.25rem; padding: .3rem; border: 1.5px solid var(--edge); border-radius: 8px; color: var(--ink); }
+.tint { fill: var(--mark); opacity: .55; }
+.exhibits { display: grid; gap: 1.1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.exhibit { display: grid; align-content: start; gap: .7rem; font-size: .95rem; line-height: 1.6; }
+.exhibit svg { display: block; width: 100%; height: auto; border: 6px solid #5b4430; border-radius: 3px; }
+.exhibit h3 { margin-block: .15rem .2rem; }
+.tag { font-size: .8125rem; font-weight: 700; color: var(--soft); }
+.foot { margin-top: 1.5rem; padding-top: .9rem; border-top: 1.5px solid var(--edge); font-size: .875rem; line-height: 1.6; color: var(--soft); }
+@media (min-width: 47em) {
+  .body { display: grid; grid-template-columns: 5fr 6fr; }
+  .view { display: grid; place-items: center; padding: 1.5rem 1rem; }
+  .view .art { max-height: 24rem; }
+  [data-place="plaza"] .body { grid-template-columns: 1fr; }
+  [data-place="plaza"] .view .art { max-height: 15rem; }
+}
+
+/* ── JS가 꺼진 화면: 모두 펼친다 ── */
+html:not(.js) .top { grid-template-columns: 1fr; }
+html:not(.js) .controls, html:not(.js) .light { display: none; }
+html:not(.js) .about { scroll-margin-top: 1rem; }
+html:not(.js) .open::before { content: none; }
+html:not(.js) .about { padding: .4rem 1rem 1.4rem; }
+html:not(.js) .stage { position: relative; align-items: start; }
+
+/* 강제 색 모드에서는 바탕색이 사라지므로 눌림을 테두리 굵기로 알린다 */
+@media (forced-colors: active) {
+  button[aria-pressed="true"] { border-width: 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .js #stroll-toggle { display: none; }
+  .js #stroll-still { display: block; }
+  *, *::before, *::after, *::backdrop { animation: none !important; transition: none !important; }
+  .place .house { transform: none !important; }
+}
